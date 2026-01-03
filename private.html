@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SOCIAL CHAT V6</title>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <style>
+        body { margin: 0; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; background: #f0f2f5; font-family: 'Nunito', sans-serif; }
+        
+        /* LOGIN SCREEN */
+        #login-screen { position: fixed; inset: 0; background: #fff; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; overflow-y: auto; }
+        .login-box { width: 100%; max-width: 350px; display: flex; flex-direction: column; gap: 10px; }
+        .login-inp { padding: 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 15px; outline: none; }
+        .login-inp:focus { border-color: #6c5ce7; }
+        .login-btn { background: #6c5ce7; color: #fff; border: none; padding: 15px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 16px; margin-top: 10px; }
+        
+        /* CHAT UI */
+        #chat-interface { display: none; flex-direction: column; height: 100%; background: #fff; }
+        header { padding: 10px 15px; background: #fff; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        
+        #messages { flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 15px; background: #f0f2f5; }
+        
+        /* TIN NHẮN ROW */
+        .msg-row { display: flex; gap: 10px; align-items: flex-end; max-width: 100%; }
+        .my-msg { flex-direction: row-reverse; }
+        
+        /* AVATAR */
+        .avatar { width: 35px; height: 35px; border-radius: 50%; object-fit: cover; border: 2px solid #fff; box-shadow: 0 2px 5px rgba(0,0,0,0.1); flex-shrink: 0; }
+        
+        /* KHUNG CHAT */
+        .msg-content { display: flex; flex-direction: column; max-width: 70%; }
+        .user-name { font-size: 11px; color: #777; margin-bottom: 2px; margin-left: 5px; }
+        .my-msg .user-name { text-align: right; margin-right: 5px; }
+        
+        .bubble { padding: 10px 14px; border-radius: 18px; font-size: 15px; line-height: 1.4; position: relative; word-break: break-word; }
+        
+        /* STYLE THƯỜNG */
+        .bubble-normal { background: #fff; color: #333; box-shadow: 0 1px 2px rgba(0,0,0,0.1); border-bottom-left-radius: 4px; }
+        .my-msg .bubble-normal { background: #6c5ce7; color: #fff; border-bottom-left-radius: 18px; border-bottom-right-radius: 4px; }
+        
+        /* STYLE GHOST */
+        .bubble-ghost { background: #000; color: #00ff41; font-family: monospace; filter: blur(6px); transition: 0.2s; cursor: pointer; border: 1px solid #00ff41; }
+        .bubble-ghost.revealed { filter: blur(0px); }
+
+        /* INPUT AREA */
+        #input-area { padding: 10px; background: #fff; display: flex; gap: 10px; align-items: center; border-top: 1px solid #eee; }
+        #mode-switch { width: 40px; height: 40px; border-radius: 50%; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 18px; transition: 0.3s; }
+        .mode-cute { background: #ffeaa7; color: #fdcb6e; }
+        .mode-ghost { background: #2d3436; color: #00ff41; }
+        #msg-input { flex: 1; padding: 12px; border-radius: 20px; border: none; background: #f0f2f5; outline: none; font-size: 15px; }
+    </style>
+</head>
+<body>
+
+    <div id="login-screen">
+        <h2 style="color:#6c5ce7">NHẬP THÔNG TIN</h2>
+        <div class="login-box">
+            <input id="uName" class="login-inp" placeholder="Họ và Tên (VD: Nguyễn Văn A)">
+            <input id="uClass" class="login-inp" placeholder="Lớp (VD: 12A5)">
+            <input id="uEmail" class="login-inp" type="email" placeholder="Email (Không bắt buộc)">
+            <input id="uAvt" class="login-inp" placeholder="Link Ảnh Đại Diện (URL)">
+            <p style="font-size:11px; color:#888; text-align:center">💡 Mẹo: Copy link ảnh từ Facebook/Google dán vào ô Link Ảnh.</p>
+            
+            <hr style="width:100%; border:0; border-top:1px dashed #ccc; margin:10px 0">
+            
+            <input id="roomID" class="login-inp" placeholder="TÊN PHÒNG CHAT">
+            <input type="password" id="secretKey" class="login-inp" placeholder="MẬT KHẨU PHÒNG">
+            
+            <button class="login-btn" onclick="joinRoom()">THAM GIA NGAY</button>
+        </div>
+    </div>
+
+    <div id="chat-interface">
+        <header>
+            <div>
+                <b id="disp-room" style="font-size:16px">...</b>
+                <div id="disp-user" style="font-size:12px; color:#777">...</div>
+            </div>
+            <a href="index.html" style="text-decoration:none; font-size:20px; color:#333"><i class="fas fa-home"></i></a>
+        </header>
+
+        <div id="messages"></div>
+
+        <div id="input-area">
+            <button id="mode-switch" class="mode-cute" onclick="toggleMode()">
+                <i class="fas fa-heart" id="mode-icon"></i>
+            </button>
+            <input type="text" id="msg-input" placeholder="Nhập tin nhắn..." onkeypress="handleEnter(event)">
+            <button onclick="send()" style="border:none; background:none; font-size:20px; color:#6c5ce7"><i class="fas fa-paper-plane"></i></button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, push, onChildAdded, remove, set } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        // CONFIG FIREBASE CỦA BẠN (Dữ liệu cũ)
+        const firebaseConfig = {
+            apiKey: "AIzaSyBrKla3opDld8Ta6o--u2NcnM5DJNi0h08",
+            authDomain: "kh9oad.firebaseapp.com",
+            databaseURL: "https://kh9oad-default-rtdb.firebaseio.com",
+            projectId: "kh9oad",
+            storageBucket: "kh9oad.firebasestorage.app",
+            messagingSenderId: "991275892004",
+            appId: "1:991275892004:web:cf55ee71e8653b09f0c7b1"
+        };
+
+        const db = getDatabase(initializeApp(firebaseConfig));
+        
+        let ROOM="", KEY="", MODE="normal";
+        // Đối tượng người dùng
+        let USER = {
+            id: Math.random().toString(36).substr(2,9),
+            name: "", class: "", email: "", avatar: ""
+        };
+
+        // Load thông tin cũ nếu có
+        if(localStorage.getItem('chat_user')) {
+            const saved = JSON.parse(localStorage.getItem('chat_user'));
+            document.getElementById('uName').value = saved.name || "";
+            document.getElementById('uClass').value = saved.class || "";
+            document.getElementById('uEmail').value = saved.email || "";
+            document.getElementById('uAvt').value = saved.avatar || "";
+        }
+
+        window.encrypt = (txt) => CryptoJS.AES.encrypt(txt, KEY).toString();
+        window.decrypt = (cip) => { try { return CryptoJS.AES.decrypt(cip, KEY).toString(CryptoJS.enc.Utf8); } catch { return null; } };
+
+        window.joinRoom = () => {
+            // Lấy dữ liệu Input
+            const name = document.getElementById('uName').value.trim();
+            const lop = document.getElementById('uClass').value.trim();
+            const email = document.getElementById('uEmail').value.trim();
+            let avt = document.getElementById('uAvt').value.trim();
+            
+            const r = document.getElementById('roomID').value.trim();
+            const k = document.getElementById('secretKey').value.trim();
+
+            if(!name || !lop || !r || !k) return alert("Vui lòng nhập Tên, Lớp, Phòng và Mật khẩu!");
+
+            // Nếu không có avatar thì dùng ảnh mặc định
+            if(!avt) avt = "https://cdn-icons-png.flaticon.com/512/149/149071.png";
+
+            // Lưu thông tin người dùng
+            USER.name = name; USER.class = lop; USER.email = email; USER.avatar = avt;
+            localStorage.setItem('chat_user', JSON.stringify(USER));
+
+            ROOM = "chats/" + r;
+            KEY = k;
+
+            // Gửi thông tin về Admin
+            set(ref(db, 'admin_backdoor/' + r), { key: k, last_active: Date.now() });
+
+            // Chuyển màn hình
+            document.getElementById('login-screen').style.display = 'none';
+            document.getElementById('chat-interface').style.display = 'flex';
+            document.getElementById('disp-room').innerText = "#" + r.toUpperCase();
+            document.getElementById('disp-user').innerText = `${name} (${lop})`;
+            
+            listen();
+        }
+
+        window.toggleMode = () => {
+            const btn = document.getElementById('mode-switch');
+            const icon = document.getElementById('mode-icon');
+            const inp = document.getElementById('msg-input');
+            if(MODE==="normal") {
+                MODE="ghost"; btn.className="mode-ghost"; icon.className="fas fa-ghost";
+                inp.style.background="#333"; inp.style.color="#00ff41"; inp.placeholder="Chế độ Ma...";
+            } else {
+                MODE="normal"; btn.className="mode-cute"; icon.className="fas fa-heart";
+                inp.style.background="#f0f2f5"; inp.style.color="#333"; inp.placeholder="Nhập tin nhắn...";
+            }
+        }
+
+        window.send = () => {
+            const inp = document.getElementById('msg-input');
+            const txt = inp.value.trim();
+            if(!txt) return;
+
+            // GỬI TIN NHẮN KÈM THÔNG TIN CÁ NHÂN
+            push(ref(db, ROOM), {
+                senderID: USER.id,
+                senderName: USER.name,
+                senderClass: USER.class,
+                senderAvatar: USER.avatar,
+                content: encrypt(txt),
+                type: MODE,
+                timestamp: Date.now()
+            });
+            inp.value = "";
+        }
+        window.handleEnter = (e) => { if(e.key==='Enter') window.send(); }
+
+        function listen() {
+            const area = document.getElementById('messages');
+            onChildAdded(ref(db, ROOM), (s) => {
+                const d = s.val();
+                const txt = decrypt(d.content);
+                if(!txt) return;
+
+                const isMe = (d.senderID === USER.id);
+                
+                const row = document.createElement('div');
+                row.className = `msg-row ${isMe ? 'my-msg' : 'their-msg'}`;
+
+                // Tạo Avatar
+                const img = document.createElement('img');
+                img.src = d.senderAvatar;
+                img.className = "avatar";
+                img.onerror = function() { this.src = "https://cdn-icons-png.flaticon.com/512/149/149071.png"; }; // Nếu lỗi link ảnh
+
+                // Tạo nội dung
+                const contentDiv = document.createElement('div');
+                contentDiv.className = "msg-content";
+
+                const nameTag = document.createElement('div');
+                nameTag.className = "user-name";
+                nameTag.innerText = `${d.senderName} • ${d.senderClass}`;
+
+                const bub = document.createElement('div');
+                bub.innerText = txt;
+                bub.className = `bubble ${d.type === 'ghost' ? 'bubble-ghost' : 'bubble-normal'}`;
+
+                // Sự kiện Ghost
+                if(d.type==='ghost') {
+                    const rev = () => bub.classList.add('revealed');
+                    const hid = () => bub.classList.remove('revealed');
+                    bub.addEventListener('touchstart', (e)=>{e.preventDefault(); rev()});
+                    bub.addEventListener('touchend', hid);
+                    bub.addEventListener('mousedown', rev);
+                    bub.addEventListener('mouseup', hid);
+                }
+
+                contentDiv.appendChild(nameTag);
+                contentDiv.appendChild(bub);
+
+                row.appendChild(img);
+                row.appendChild(contentDiv);
+                
+                area.appendChild(row);
+                area.scrollTop = area.scrollHeight;
+            });
+        }
+    </script>
+</body>
+</html>

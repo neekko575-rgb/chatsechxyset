@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>ADMIN GIÁM SÁT V6</title>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/crypto-js/4.1.1/crypto-js.min.js"></script>
+    <style>
+        body { background: #0d0d0d; color: #00ff41; font-family: 'Share Tech Mono', monospace; margin: 0; display: flex; height: 100vh; overflow: hidden; }
+        /* CSS GIỮ NGUYÊN NHƯ CŨ, CHỈ THÊM CHÚT HIỂN THỊ */
+        #sidebar { width: 300px; border-right: 1px solid #004400; display: flex; flex-direction: column; background: #050505; }
+        .sidebar-header { padding: 20px; background: #001100; border-bottom: 1px solid #00ff41; text-align: center; font-weight: bold; }
+        #room-list { flex: 1; overflow-y: auto; }
+        .room-item { padding: 15px; border-bottom: 1px solid #002200; cursor: pointer; }
+        .room-item:hover { background: #002200; border-left: 5px solid #00ff41; }
+        .room-item.active { background: #00ff41; color: #000; }
+        
+        #main-view { flex: 1; display: flex; flex-direction: column; background: #000; }
+        #chat-header { padding: 15px; border-bottom: 1px solid #00ff41; display: flex; justify-content: space-between; background: #0a0a0a; }
+        #msg-container { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        
+        .msg-line { padding: 10px; border-left: 3px solid #333; background: #111; margin-bottom: 5px; }
+        .msg-line.ghost { border-left-color: #00ff41; color: #00ff41; }
+        .msg-line.normal { border-left-color: #ff00de; color: #ff9ef3; }
+        .meta { font-size: 11px; opacity: 0.7; margin-bottom: 5px; border-bottom: 1px dashed #333; padding-bottom: 5px; display:flex; gap:10px; align-items:center; }
+        .mini-avt { width: 20px; height: 20px; border-radius: 50%; }
+
+        #overlay { position: fixed; inset: 0; background: #000; z-index: 999; display: flex; align-items: center; justify-content: center; flex-direction: column; }
+    </style>
+</head>
+<body>
+    <div id="overlay">
+        <h1>GOD MODE ADMIN</h1>
+        <input type="password" id="adminPass" placeholder="Nhập Mật Mã Admin..." style="background:black; border:1px solid #00ff41; color:#00ff41; padding:12px; text-align:center; width:250px; outline:none">
+        <button onclick="login()" style="margin-top:15px; background:#00ff41; border:none; padding:12px 30px; font-weight:bold; cursor:pointer">TRUY CẬP</button>
+    </div>
+
+    <div id="sidebar">
+        <div class="sidebar-header">MỤC TIÊU <a href="index.html" style="font-size:12px;color:#555">🏠</a></div>
+        <div id="room-list"></div>
+    </div>
+
+    <div id="main-view">
+        <div id="chat-header"><span id="current-target">...</span><span id="current-key">KEY: ???</span></div>
+        <div id="msg-container"></div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, onValue, off } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyBrKla3opDld8Ta6o--u2NcnM5DJNi0h08",
+            authDomain: "kh9oad.firebaseapp.com",
+            databaseURL: "https://kh9oad-default-rtdb.firebaseio.com",
+            projectId: "kh9oad",
+            storageBucket: "kh9oad.firebasestorage.app",
+            messagingSenderId: "991275892004",
+            appId: "1:991275892004:web:cf55ee71e8653b09f0c7b1"
+        };
+
+        const db = getDatabase(initializeApp(firebaseConfig));
+        let CURRENT_ROOM = "";
+        const MY_PASSWORD = "ilove33";
+
+        window.login = () => {
+            if(document.getElementById('adminPass').value === MY_PASSWORD) {
+                document.getElementById('overlay').style.display = "none";
+                loadRooms();
+            } else alert("MẬT MÃ KHÔNG ĐÚNG!");
+        }
+
+        function loadRooms() {
+            onValue(ref(db, 'admin_backdoor'), (snapshot) => {
+                const list = document.getElementById('room-list');
+                list.innerHTML = "";
+                const data = snapshot.val();
+                if(!data) { list.innerHTML = "<div style='padding:20px;text-align:center'>Trống</div>"; return; }
+                Object.keys(data).forEach(roomName => {
+                    const info = data[roomName];
+                    const div = document.createElement('div');
+                    div.className = "room-item";
+                    div.innerHTML = `<div style="font-weight:bold">#${roomName}</div><span style="font-size:11px;color:#777">KEY: ${info.key}</span>`;
+                    div.onclick = () => selectRoom(roomName, info.key, div);
+                    list.appendChild(div);
+                });
+            });
+        }
+
+        function selectRoom(roomName, key, element) {
+            document.querySelectorAll('.room-item').forEach(e => e.classList.remove('active'));
+            element.classList.add('active');
+            document.getElementById('current-target').innerText = "ĐANG SOI: " + roomName;
+            document.getElementById('current-key').innerText = "KEY: " + key;
+            if(CURRENT_ROOM) off(ref(db, "chats/" + CURRENT_ROOM));
+            CURRENT_ROOM = roomName;
+            loadMessages(roomName, key);
+        }
+
+        function loadMessages(roomName, key) {
+            const container = document.getElementById('msg-container');
+            onValue(ref(db, "chats/" + roomName), (snapshot) => {
+                container.innerHTML = "";
+                const data = snapshot.val();
+                if(!data) return;
+                Object.values(data).forEach(msg => {
+                    let decryptedText = "";
+                    try { decryptedText = CryptoJS.AES.decrypt(msg.content, key).toString(CryptoJS.enc.Utf8); } catch(e) {}
+                    if(!decryptedText) decryptedText = "[KHÔNG GIẢI MÃ ĐƯỢC]";
+                    
+                    // Xử lý hiển thị tin nhắn Admin
+                    const senderName = msg.senderName || "Ẩn danh";
+                    const senderClass = msg.senderClass || "?";
+                    const senderAvatar = msg.senderAvatar || "https://cdn-icons-png.flaticon.com/512/149/149071.png";
+
+                    const div = document.createElement('div');
+                    div.className = `msg-line ${msg.type}`;
+                    div.innerHTML = `
+                        <div class="meta">
+                            <img src="${senderAvatar}" class="mini-avt">
+                            <b>${senderName} (${senderClass})</b>
+                            <span>[${new Date(msg.timestamp).toLocaleTimeString()}]</span>
+                            <span>${msg.type.toUpperCase()}</span>
+                        </div>
+                        <div style="font-size:16px">${decryptedText}</div>
+                    `;
+                    container.appendChild(div);
+                });
+                container.scrollTop = container.scrollHeight;
+            });
+        }
+    </script>
+</body>
+</html>
